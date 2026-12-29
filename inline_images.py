@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Replace local Markdown image links with self-contained data URIs.
 
-This is the final packaging step for paper-translator. It runs after figure
+This is the final packaging step for wxfy. It runs after figure
 blocks have been moved to their first in-text mention, so the filename is no
 longer needed for placement. The resulting Markdown can be delivered without
 the temporary ``_figs`` or ``panels`` directory.

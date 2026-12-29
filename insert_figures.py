@@ -51,6 +51,9 @@ NUM_IN_TEXT = r"(?:图|图表|Fig(?:ure)?\.?)\s*{n}(?![0-9])"
 # put 图 2 after the paragraph that says "光致发光发射峰位于 580 nm（补充图 2）".
 SUPPLEMENTARY_BEFORE = re.compile(r"(补充|附录|附|扩展数据|Supplementary|Extended\s+Data|SI)\s*$",
                                   re.I)
+SUPPLEMENTARY_LABEL = re.compile(
+    r"^\s*(?:(?:补充|附录|附|扩展数据|Supplementary|Extended\s+Data|SI)\s*"
+    r"(?:图|Fig(?:ure)?\.?)|(?:图|Fig(?:ure)?\.?)\s*S\d)", re.I)
 FIG_IN_CAPTION = re.compile(r"图\s*(\d{1,2})")
 FIG_IN_PATH = re.compile(r"fig(?:ure)?[_\-]?(\d{1,2})", re.I)
 
@@ -89,7 +92,7 @@ def split_chunks(text):
 def figure_number(chunk):
     """Which figure does this image chunk belong to? None if it is not one."""
     m = IMAGE_RE.match(chunk.strip())
-    if not m:
+    if not m or SUPPLEMENTARY_LABEL.match(m.group("alt")):
         return None
     cap = FIG_IN_CAPTION.search(m.group("alt"))
     if cap:
@@ -117,7 +120,7 @@ def collect_blocks(chunks):
         if keep and HEADING_RE.match(keep[-1].strip()):
             head = keep[-1].strip()
             m = FIG_IN_CAPTION.search(head)
-            if m and int(m.group(1)) == num:
+            if m and int(m.group(1)) == num and not SUPPLEMENTARY_LABEL.match(HEADING_RE.sub("", head)):
                 run.append(keep.pop())
         while i < len(chunks) and figure_number(chunks[i]) == num:
             run.append(chunks[i])
@@ -223,6 +226,9 @@ def unparsed_image_lines(text):
     out = []
     for chunk in split_chunks(text):
         s = chunk.strip()
+        image = IMAGE_RE.match(s)
+        if image and SUPPLEMENTARY_LABEL.match(image.group("alt")):
+            continue
         if s.startswith("![") and figure_number(chunk) is None:
             out.append(" ".join(s.split())[:70])
     return out

@@ -41,7 +41,8 @@ except ImportError:  # pragma: no cover
     import fitz as pymupdf
 
 # "Figure 2." / "Fig. 2 |" / Wiley's "FIGURE 2 Overview" (no punctuation)
-CAPTION = re.compile(r"^\s*(?:Figure|Fig\.)\s*(\d{1,3})\s*(?:[.|:]|\s(?=[A-Z(]))", re.I)
+CAPTION = re.compile(
+    r"^\s*Fig(?:ure)?\.?\s*(\d{1,3})(?:\s*[.|:｜∣]|\s+(?=(?-i:[A-Z(])))", re.I)
 
 
 def parse_figs(spec):

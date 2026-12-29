@@ -172,14 +172,13 @@ def source_anchors(pdf_path):
 
 def is_supplementary(*texts):
     """补充图 2 / Supplementary Fig. 2 is a different figure, not figure 2."""
-    return any(re.match(r"^\s*(?:补充|附录|附|扩展数据|Supplementary|Extended\s+Data|SI)\s*图",
-                        t, re.I) for t in texts if t)
+    return any(insert_figures.SUPPLEMENTARY_LABEL.match(t) for t in texts if t)
 
 
 # "### 图 3 | ..." - the figure's own title, written by this skill's 5.1.
 # A section heading may mention a figure too ("图 3 的讨论"), so require the
 # separator the skill actually emits before treating it as a figure title.
-FIG_TITLE_RE = re.compile(r"^图\s*\d{1,2}\s*[|｜:]")
+FIG_TITLE_RE = re.compile(r"^图\s*\d{1,2}\s*[|｜∣:]")
 
 
 def translation_anchors(md_path):
@@ -203,19 +202,23 @@ def translation_anchors(md_path):
                 section = heading
                 pending_heading = ""
             continue
+        alt = insert_figures.IMAGE_RE.match(stripped)
+        if not alt:
+            continue
+        # A supplement, table or second panel consumes a PDF image slot too.
+        total_images += 1
         num = insert_figures.figure_number(chunk)
         if num is None:
             continue
-        alt = insert_figures.IMAGE_RE.match(stripped)
-        alt_text = alt.group("alt") if alt else ""
+        alt_text = alt.group("alt")
         if is_supplementary(alt_text, pending_heading, section):
             continue
-        total_images += 1
         if num not in rows:
             order.append(num)
             rows[num] = {
                 "figure": num,
                 "md_index": i,
+                "image_index": total_images - 1,
                 "section": section,
                 "heading": pending_heading,
                 "caption": " ".join(alt_text.split())[:200],
@@ -243,14 +246,14 @@ def translation_pages(pdf_path, ordered, total_images):
     with pymupdf.open(pdf_path) as doc:
         img_pages = []
         for pno, page in enumerate(doc, start=1):
-            img_pages.extend([pno] * len(page.get_images()))
+            img_pages.extend([pno] * len(page.get_image_info()))
 
         if len(img_pages) == total_images and total_images:
             # md_to_pdf renders the Markdown linearly and every image becomes
             # exactly one PDF image object (panel-per-image files included), so
             # the Nth image object is the Nth Markdown image.
-            for row, pno in zip(ordered, img_pages):
-                row["page"] = pno
+            for row in ordered:
+                row["page"] = img_pages[row["image_index"]]
             return None
 
         why = (f"translated PDF holds {len(img_pages)} image(s) but the "

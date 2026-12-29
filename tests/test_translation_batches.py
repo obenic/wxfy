@@ -80,6 +80,18 @@ class TranslationBatchesTests(unittest.TestCase):
         self.assertEqual(self.run_cli("merge").returncode, 0)
         self.assertIn("![图 2 光谱。](media/fig02.jpg)", self.out.read_text(encoding="utf-8"))
 
+    def test_wrapped_caption_keeps_its_target_and_becomes_embeddable(self):
+        self.source.write_text("![Figure 1. Sample [A].](media/fig01.jpg)", encoding="utf-8")
+        self.assertEqual(self.run_cli("prepare").returncode, 0)
+        src, = self.parts.glob("part-*.md")
+        text = src.read_text(encoding="utf-8").replace("Figure 1. Sample [A].", "图 1\n样品\n[A]。")
+        draft = src.with_suffix(".zh.md")
+        draft.write_text(text.replace("fig01", "fig02"), encoding="utf-8")
+        self.assertNotEqual(self.run_cli("merge").returncode, 0)
+        draft.write_text(text, encoding="utf-8")
+        self.assertEqual(self.run_cli("merge").returncode, 0)
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "![图 1 样品 [A]。](media/fig01.jpg)\n")
+
     def test_unpaired_figure_does_not_create_partial_job_directory(self):
         self.source.write_text("Text.\n\n[[FIG 2 -> media/fig02.jpg]]", encoding="utf-8")
         self.assertNotEqual(self.run_cli("prepare").returncode, 0)

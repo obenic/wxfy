@@ -77,6 +77,17 @@ def plan(source):
     return hashlib.sha256(raw).hexdigest()[:16], blocks, groups
 
 
+def unwrap_caption(block):
+    """Only join soft wraps inside the label of a standalone Markdown image."""
+    text = block.strip()
+    if "\n" in text and text.startswith("![") and text.endswith(")"):
+        spans = list(image_spans(text))
+        if len(spans) == 1 and spans[0][1] == len(text) - 1:
+            end = spans[0][0] - 2
+            return re.sub(r"[ \t]*\n[ \t]*", " ", text[:end]) + text[end:]
+    return block
+
+
 def image_targets(block):
     return [line[start:end] for line in block.splitlines() for start, end in image_spans(line)]
 
@@ -103,7 +114,8 @@ def run(args):
         for i, translated in zip(ids, pairs[1::2]):
             if not translated.strip():
                 raise ValueError(f"{path.name}: empty translation for p{i + 1}")
-            if image_targets(translated) != image_targets(blocks[i]):
+            translated = unwrap_caption(translated)
+            if image_targets(translated) != image_targets(unwrap_caption(blocks[i])):
                 raise ValueError(f"{path.name}: changed or missing image path in p{i + 1}")
             blocks[i] = translated.strip("\n")
     if args.command == "merge":

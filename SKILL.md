@@ -1,6 +1,6 @@
 ---
-name: paper-translator
-description: Use when the user asks to translate an academic paper, PDF, Word/.docx manuscript, journal article, or foreign-language literature (e.g. "翻译这篇文献", "把PDF翻译成中文", "translate this paper", "把期刊全文译为中文", "摘要翻成中文", 中译某篇论文, 上传英文文献或 Word 论文要求翻译), including scanned PDFs and papers whose figures sit on separate pages.
+name: wxfy
+description: 文献翻译（WXFY）。将学术论文、期刊文章、PDF、扫描件或 Word 稿件译成中文，支持批量、续跑和摘要翻译。全文保留图表，输出 Markdown 和 PDF。Use for academic paper translation, including separate figure pages.
 ---
 
 # 文献翻译
@@ -38,7 +38,7 @@ E:\文献\缺陷调控的发光机制\
 
 以下处理流程仍须完整执行；本节只固定交付路径，不跳过环境、图文和翻译质量检查。
 
-流程图见 [`docs/pipeline.drawio`](D:/skills/paper-translator/docs/pipeline.drawio)，预览/可编辑导出见 [`docs/pipeline.drawio.png`](D:/skills/paper-translator/docs/pipeline.drawio.png)。2026-09-13 更新：自检只接受 Acrobat Pro 和 RapidOCR；Acrobat 直转 Word 成功后不询问满意度，OCR 重建 Word 后必须询问；默认不保存独立图片合集。
+流程图见 [可编辑源文件](docs/pipeline.drawio) 和 [预览](docs/pipeline.drawio.png)。Acrobat 直转 Word 成功后不询问满意度，OCR 重建 Word 后必须询问；默认不保存独立图片合集。
 
 **2026-09-15 OCR 路径规则：只检测真实 Skill 目录中的 `ocr/`。程序和依赖在 `ocr/.venv/`，模型在 `ocr/models/`；全局 Python、其他项目环境或 C 盘注册入口里的 OCR 均不算已安装。缺失时先请求用户同意下载到本 Skill，再运行 `setup_ocr.py --install`。**
 
@@ -68,16 +68,18 @@ PDF 里的图有三种形态，文本提取全都拿不到：
 
 ## 流程
 
-以下流程只用于用户明确要求翻译文献的任务。若请求是优化、修复或发布 `/paper-translator` 本身，处理 Skill 仓库，不启动论文翻译或生成样稿。
+以下流程只用于用户明确要求翻译文献的任务。若请求是优化、修复或发布 `/wxfy` 本身，处理 Skill 仓库，不启动论文翻译或生成样稿。
 
 **先把 `$SK` 指对，否则后面每条命令都会 `No such file`。** `$SK` 是本 skill 的**真实目录**——放着 `*.py` 的那个：
 
 ```powershell
-$SK = 'D:\skills\paper-translator'
+$SK = 'D:\skills\wxfy'
 Get-Item -LiteralPath "$SK\preflight.py"
 ```
 
-那一行检查不能跳。`C:\Users\win10\.claude\skills\paper-translator\SKILL.md` 与 `C:\Users\win10\.codex\skills\paper-translator\SKILL.md` 都只是注册入口，脚本和相对路径均按 D 盘真实目录解析。Windows 命令使用 PowerShell 7；下文 Bash 示例在 PowerShell 中需写为 `& $PY "$SK\脚本.py"`。
+上例使用独立安装目录。若 `~/.claude/skills/wxfy` 或 `~/.codex/skills/wxfy` 只有注册入口，按入口所指的真实目录解析脚本和相对路径；直接安装时用包含 `preflight.py` 的目录。Windows 命令使用 PowerShell 7；下文 Bash 示例在 PowerShell 中需写为 `& $PY "$SK\脚本.py"`。
+
+**批量与续跑。** 在批次工作区记录每篇的原件路径、SHA256、语言、题名、目标目录、转换结果、图表清单、分稿进度和已确认的选项。以原文首页核实题名。同一原件多处收录时，内容和翻译要求一致才复用成果，各原件和归档记录分别保留。用户要求整体迁移专题时保留层级，先核对目标冲突，迁移后复验索引链接。已有中文资料不重复翻译。
 
 **`$PY` 固定为本 Skill 内的解释器，不搜索或猜测其他 Python：**
 
@@ -195,6 +197,10 @@ RapidOCR 不可用或初始化失败时停止 OCR 步骤，征得用户同意后
 
 Acrobat 的 COM 导出在独立进程中执行，默认最多等待 180 秒；可用 `--acrobat-timeout` 调整。失败或超时后恢复保护模式，再回退 RapidOCR。超时清理只针对本次导出新建的 Acrobat 进程；不能把接口返回 `ok` 但未生成有效 DOCX 当作成功。
 
+同批次串行导出。续跑先核对原件指纹、实际导出进程、保护模式恢复记录、`.conversion.json` 和 DOCX 有效性。有效结果直接复用；有未结束的导出或待恢复的设置时先解决，不启动第二个实例。不要为赶进度关闭用户的文档。
+
+用户要求停用 Acrobat 时，余稿禁用 `auto` 和 `acrobat`。只允许再试一次时，对下一份未成功的原件单独用 `--engine acrobat`，记录尝试，失败或超时后对余稿停用，续跑继承该决定。停用后逐页核查文本层，文字完整可读的 PDF 直接走 3.0 并核对原图、表格和公式；扫描页或乱码页仍走 RapidOCR 及 2.2 的人工确认。禁止把空文本当作可用结果。
+
 **Acrobat Pro 导出现在是全自动的，不需要让用户手动点菜单。** 唯一的人工动作是**首次运行时批准一次 UAC 弹窗**（要把受信任脚本写进 Acrobat 安装目录），批准后永久生效，之后每次导出零交互。脚本自己判断装没装，已装就不再弹。
 
 弹窗出现时提醒用户点「是」。用户拒绝或不在场时，仅在 RapidOCR 已可用时回退；缺少 RapidOCR 必须按 1.0 请求安装同意。
@@ -203,7 +209,7 @@ Acrobat 的 COM 导出在独立进程中执行，默认最多等待 180 秒；�
 
 **导出前脚本会关闭正在运行的 Acrobat。** Protected Mode 只在 Acrobat 启动时读取，所以必须先退出再以关沙箱的状态重开；用户手头有没保存的 Acrobat 文档时先提醒保存。`--no-restart` 可跳过关闭，但那样沙箱设置对已开着的实例不生效，`saveAs` 会挂到超时。导出完成后 Acrobat 自动退出，偶尔残留一个 `AcroCEF` 辅助进程，几秒内自行结束。
 
-导出成功的判据是脚本的三行输出：`acrobat: script paper-translator/N` 说明受信任脚本已加载，`docx :` 那行给出文件大小，`review : SKIP` 说明走的是 Acrobat。整个过程没有任何窗口需要点，看到弹窗就是异常，按「常见错误」排查。
+`acrobat: script paper-translator/N` 是兼容既有安装的受信任脚本版本号。判定成功还要检查有效 DOCX、转换报告及 `review : SKIP`。看到异常弹窗时按「常见错误」排查。
 
 打通这条路需要处理以下问题，遇到相关报错时按此对照：
 
@@ -284,7 +290,19 @@ Acrobat 的 COM 导出在独立进程中执行，默认最多等待 180 秒；�
 | **跳过图片交叉验证** | 不执行 4.0，保留每张整图，后续把整图放到正文第一次提及处 |
 | **进行图片交叉验证** | 执行 4.0，用 RapidOCR 读取标签和文字框并校验；缺少 RapidOCR 时先请求安装同意 |
 
-**图片交叉验证是独立选择，不是保存图集。** 存在多面板图且用户尚未选择时，仅询问是否执行“切割 + 交叉验证”，并说明额外耗时；跳过则保留整图。Acrobat 路径不得顺便夹带“Word 满意吗”。没有多面板图时无需询问切分。
+**实验数据图和其他多面板图，每批只问一次。** 没有多面板图时直接跳过 4.0。先查本批的明确指令和已有记录，续跑不重置时限。此选择只管切分和面板交叉验证，不代替 OCR 安装同意、Word 满意度、移动许可、整图完整性和 6.0.1 图位置检查。
+
+1. 用宿主异步选项询问：“实验数据图怎么处理？180 秒未选择将保留整图并继续。”首选“保留整图，核对图号、图注和位置”，另一项“切分面板并交叉验证（额外耗时）”。不要用阻塞式提问或结束回合等答复。宿主不支持异步提问时，告知默认值并给出同样的回复窗口。
+2. 提问发出后立即执行 `start`。`$batch` 为本批独立工作目录，单篇用 `$WORK_DIR`。若已明确选择，免问，直接 `start` 后记录对应选项。`--at` 可使用宿主提供的实际发问或答复时间（Unix 秒），不可猜测时间。
+
+```powershell
+$choice = Join-Path $batch 'panel-choice.json'
+& $PY "$SK\panel_choice.py" $choice start
+& $PY "$SK\panel_choice.py" $choice wait     # 后台启动，接收答复的主线程保持可用
+```
+
+3. 等待时先做独立工作。收到本题明确答复立即由主会话运行 `& $PY "$SK\panel_choice.py" $choice whole`（整图）或改用 `verify`（切分）。预选项、无关消息不算答复。后台 `wait` 会在有结果或到期时自行退出；分段读取结果，单次最多 30 秒。没有后台能力时用 `status` 查看 `remaining`，按剩余秒数限时等待，优先用可被新消息唤醒的等待工具。处理已到答复后再读取 `status`，不得因等待而结束本轮。
+4. 以返回的 `choice` 分支：`pending` 不切分；`verify` 才执行 4.0；`whole` 跳过 4.0 并自动继续。满 **180 秒** 未选择返回 `whole`、`reason=timeout`，记录“超时保留整图”，不再询问。迟到的旧选项不触发返工；用户明确要求变更时按新指令处理并使用新的决策文件。计时文件损坏或命令失败时查明原因，不当作同意。
 
 **任何路径都不要询问是否保存图片合集，默认不保存。** 用户已明确给过的选择不重复询问。
 
@@ -313,7 +331,7 @@ Acrobat 的 COM 导出在独立进程中执行，默认最多等待 180 秒；�
 
 **先看退出码：**
 - `0` — 图数量一致，继续
-- `3` — **图可能漏了**。查 `manifest.json` 的 `per_page` 定位缺失页，用 `--pages 5,12-14` 强制渲染，直到一致
+- `3` — **图可能漏了**。`figures_rendered` 是渲染页数。对照 `per_page`、图注和原页逐图登记页码与裁图范围。同页多图分别核对；跨页图注先拼完整，双栏图检查是否截边或带入邻栏。确实缺页才用 `--pages 5,12-14` 补渲。逐图证明齐全并记录告警原因后才继续，不按页数硬凑。
 - `1` — 报错（缺 PyMuPDF → `"$PY" -m pip install pymupdf`；缺 OCR → 按 1.0 那段装 RapidOCR）
 - `4` — 扫描件未启用 OCR；确认 RapidOCR 可用后加 `--ocr` 重跑，缺少时先请求安装同意
 
@@ -326,8 +344,8 @@ Acrobat 的 COM 导出在独立进程中执行，默认最多等待 180 秒；�
 一张图常常是十几个子图挤在一起。用户选择验证时，按 a/b/c 切开，每个面板配自己那一句图注；用户选择跳过时，不切、不生成 `panels/`，直接使用整张图。
 
 ```bash
-"$PY" "$SK/panel_split.py" "<tmp_dir>/figures/p22.png" -o "<tmp_dir>/panels" --layout 4,3,4,3,1 --expect a-o
-"$PY" "$SK/panel_split.py" "<out>/media/fig02.jpg"     -o "<out>/panels"  --layout 4,3,4,3,1 --expect a-o   # Word 路径
+"$PY" "$SK/panel_split.py" "<tmp_dir>/figures/p22.png" -o "<tmp_dir>/panels" --decision "$choice" --layout 4,3,4,3,1 --expect a-o
+"$PY" "$SK/panel_split.py" "<out>/media/fig02.jpg"     -o "<out>/panels" --decision "$choice" --layout 4,3,4,3,1 --expect a-o
 ```
 
 **`--layout` 是每行几个面板，须结合 OCR 标签坐标、图注和原图布局核对。** 面板行间距可能只有 4 px，而面板内部的空白能有 30 px，不能单靠最大空白猜边界。
@@ -375,6 +393,8 @@ $parts = Join-Path $WORK_DIR 'parts'
 ```
 
 合并成功只说明分稿结构通过检查。主会话仍须对照原文核查术语、数字、单位、结论和图注，在 5.1 以 `draft.md` 为底稿整理译文，不从头重写。OCR 确认和后续图文核验照常执行；`parts` 与草稿仅留在工作目录。
+
+按原页复核数值、正负号、单位和对应物理量。区分磁场 `G`、压力 `GPa` 与频率，区分“达到原来的 1.49 倍”和“增加了 1.49 倍”。检查跨页表格、罗马数字表号、公式分母、图注末尾与正文分界，以及参考文献后的方法和附录。主图、补充图和扩展数据图分开编号；补充图在原文对应位置写入并单独核验，不并入同号主图。修订正文或标题后重新生成目录和 PDF。
 
 - 全文翻译，不跳段：摘要、引言、结果、讨论、方法、作者贡献、**图注**
 - **参考文献列表保留英文**，不翻译

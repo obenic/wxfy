@@ -1,14 +1,14 @@
-# paper-translator
+# WXFY · 文献翻译
 
-> 一个 Claude Code Skill：把英文学术论文 PDF 从头到尾翻成中文——**图和正文一起交到你手上**，Markdown 和 PDF 各给一份。
+> 在 CCGUI 输入 `/wx` 选择 `/wxfy`，或在 Codex 使用 `$wxfy`。支持单篇与批量论文翻译，保留正文和图表，输出中文 Markdown 和 PDF。
 
-**English**: A Claude Code skill that translates English academic papers into Chinese. It pulls out the *figures* along with the text, double-checks that none of them quietly went missing, and renders the result to both Markdown and PDF — no LaTeX needed.
+**English**: WXFY translates academic papers into Chinese, keeping figures and text together in Markdown and PDF. It works with Codex and Claude Code.
 
 ---
 
 ## 流程概览
 
-![paper-translator 全流程](docs/pipeline.drawio.png)
+![WXFY 全流程](docs/pipeline.drawio.png)
 
 > 2026-10-05 更新：流程图改为纵向主线，右侧展示 OCR 回退和可选面板验证；补齐 Word 原件入口、图位置核验与最终归档三件套。
 
@@ -48,16 +48,16 @@
 
 > ### 🚨 装完先跑这两行，不然命令要么报「找不到文件」，要么刷出一串 MISSING
 >
-> **第一行：`$SK` —— 脚本到底在哪。** `SKILL.md` 里所有命令都通过 `$SK` 调用，默认值是 `~/.claude/skills/paper-translator`。**前提是那儿真的有脚本文件。**
+> **第一行：`$SK` 指向真实实现。** 直接安装时下面以 `~/.claude/skills/wxfy` 为例，先确认里面有脚本。
 >
 > ```bash
-> SK=~/.claude/skills/paper-translator
+> SK=~/.claude/skills/wxfy
 > ls "$SK"/*.py >/dev/null 2>&1 || echo "SK 不对：这个目录里没有脚本"
 > ```
 >
-> 要是打印出了那句提示，说明你的装法把**本体放到了别处**，`~/.claude/skills/paper-translator/` 下只剩一个用来注册 `/paper-translator` 命令的 `SKILL.md`（桩文件）。常见的几种情形：
+> 如果目录中只有用来注册 `/wxfy` 的 `SKILL.md`，按文件内的路径找到真实实现。常见情形：
 >
-> - 为了不占系统盘，本体放在别的盘（如 `D:\...\skills\paper-translator`），`~/.claude/skills/` 下只留个桩
+> - 为了不占系统盘，本体放在别的盘（如 `D:\...\skills\wxfy`），`~/.claude/skills/` 下只留个桩
 > - 用 symlink / junction 指了过去
 > - 走插件方式安装，实际落在了 `~/.claude/plugins/` 下
 >
@@ -65,13 +65,13 @@
 >
 > 用桩方案的话，改了 `description` 要重新生成桩，不然模型读到的还是旧描述——详见下文「触发方式」。
 >
-> 按下文「安装」直接 `git clone` 到 `~/.claude/skills/paper-translator` 的标准装法不受影响，那行检查会悄无声息地通过。
+> 按下文「安装」直接 `git clone` 到 `~/.claude/skills/wxfy` 时，脚本就在该目录中。
 >
 > **第二行：`$PY` —— 解释器固定用 Skill 里的那个。** 在 Codex 这台机器上，真实目录是
-> `D:\skills\paper-translator`；C 盘那个注册入口里既没有脚本，也没有 OCR。
+> `D:\skills\wxfy`；C 盘那个注册入口里既没有脚本，也没有 OCR。
 >
 > ```powershell
-> $SK = 'D:\skills\paper-translator'
+> $SK = 'D:\skills\wxfy'
 > $PY = Join-Path $SK 'ocr\.venv\Scripts\python.exe'
 > if (-not (Test-Path -LiteralPath $PY)) { $PY = 'python' }
 > & $PY "$SK\<自检脚本名>.py" --json
@@ -237,7 +237,7 @@ weakly allowed due to ┆ transitions22,23. Notably, ┆ orbital angular momentu
 | **OCR Word 满意** | 用这份认可过的正文，到 3.0 从原 PDF 补齐插图，然后继续 |
 | **OCR Word 不满意** | 调整识别或修正结果，重新生成 Word 再问一次；这一步确认不能跳 |
 
-碰到多面板图，要不要做图片交叉验证仍然单独问用户。Acrobat 路径只问这一个问题，不捎带满意度。无论走哪条路径，都不问要不要保存图集。
+多面板实验图每批只问一次。选择交叉验证时才切分；选整图或 **180 秒未选择** 时自动保留整图并继续，图号、图注、位置仍要核验。`panel_choice.py` 记录发问时间和明确回答，续跑沿用原时限。宿主用异步提问、后台 `wait` 和 `status` 接续，详见 `SKILL.md` 2.2。该超时不适用于 OCR 安装或 Word 满意度。Acrobat 导出超时是另一项独立设置。
 
 ---
 
@@ -283,10 +283,10 @@ Skill 的目录结构跟仓库根目录一模一样，直接 clone 到 skills �
 **macOS / Linux**
 
 ```bash
-git clone https://github.com/obenic/paper-translator.git \
-  ~/.claude/skills/paper-translator
+git clone https://github.com/obenic/wxfy.git \
+  ~/.claude/skills/wxfy
 
-SK=~/.claude/skills/paper-translator
+SK=~/.claude/skills/wxfy
 ls "$SK"/*.py || exit 1          # 先确认脚本真在这儿
 # 必须先取得用户下载并安装 OCR 的同意：
 python3 "$SK/<OCR 安装器名>.py" --install || exit 1
@@ -297,7 +297,7 @@ PY="$SK/ocr/.venv/bin/python"
 **Windows (PowerShell)**
 
 ```powershell
-$SK = 'D:\skills\paper-translator'  # 放着脚本的真实目录，不是 Slash 注册入口
+$SK = 'D:\skills\wxfy'  # 放着脚本的真实目录，不是 Slash 注册入口
 ls "$SK\*.py"                      # 先确认脚本真在这儿
 # 先征得用户同意下载到此 Skill，再执行：
 python "$SK\<OCR 安装器名>.py" --install
@@ -369,7 +369,7 @@ $PY = Join-Path $SK 'ocr\.venv\Scripts\python.exe'
 | 把这个 PDF 翻译成中文 | 这篇 paper 讲了什么 |
 | translate this paper | 总结一下这篇论文 |
 | 把期刊全文译为中文 | 把变量名翻译成英文 |
-| 翻译这篇论文的摘要 | 优化 `/paper-translator` 本身 |
+| 翻译这篇论文的摘要 | 优化 `/wxfy` 本身 |
 
 > 改了 `description` 之后，如果用的是桩方案，记得重新生成桩，不然模型看到的还是旧描述。
 

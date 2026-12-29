@@ -9,6 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import docx_extract
+import crop_figures
+import extract_paper
 import insert_figures
 import md_to_pdf
 import pymupdf
@@ -16,6 +18,41 @@ import verify_figure_positions
 
 
 class TranslationFlowTests(unittest.TestCase):
+    def test_caption_separators_match_in_source_crop_and_word(self):
+        for title in ("Fig. 1∣Intensity", "Fig. 1｜Intensity", "Fig. 1 | Intensity",
+                      "Figure 1 Intensity"):
+            with self.subTest(title=title):
+                for pattern in (extract_paper.CAPTION_START_RE, crop_figures.CAPTION,
+                                docx_extract.CAPTION_START_RE):
+                    self.assertEqual(pattern.match(title)[1], "1")
+        for pattern in (extract_paper.CAPTION_START_RE, crop_figures.CAPTION,
+                        docx_extract.CAPTION_START_RE):
+            self.assertIsNone(pattern.match("Fig. 1 shows a peak."))
+
+    def test_supplementary_figure_does_not_move_with_main_figure(self):
+        for label in ("补充图 1", "扩展数据图 1", "图 S1", "Supplementary Fig. 1"):
+            extra = f"![{label}](supp/fig01.png)"
+            main = "![图 1](fig01.png)"
+            text = f"见图 1。\n\n正文。\n\n{main}\n\n## 附录\n\n{extra}\n"
+            result, _ = insert_figures.relocate(text)
+            self.assertEqual(result, f"见图 1。\n\n{main}\n\n正文。\n\n## 附录\n\n{extra}\n")
+
+    def test_pdf_positions_include_panels_and_intervening_supplement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "figs.md"
+            md.write_text("![图 1a](a.png)\n\n![图 1b](b.png)\n\n"
+                          "![补充图 2](s.png)\n\n![图 2](c.png)", encoding="utf-8")
+            with pymupdf.open() as doc:
+                for i in range(4):
+                    page = doc.new_page()
+                    pix = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 20, 20), False)
+                    pix.clear_with(i * 50)
+                    page.insert_image((40, 40, 60, 60), pixmap=pix)
+                doc.save(md.with_suffix(".pdf"))
+            rows, _, total = verify_figure_positions.translation_anchors(md)
+            verify_figure_positions.translation_pages(md.with_suffix(".pdf"), rows, total)
+            self.assertEqual([(r["figure"], r["page"]) for r in rows], [(1, 1), (2, 4)])
+
     def test_installed_headless_shell_is_used_without_downloading_a_browser(self):
         with tempfile.TemporaryDirectory() as tmp:
             for rev in (999, 1000):

@@ -56,7 +56,7 @@ VECTOR_OPS = 50
 BLANK_DRAW_OPS = 10
 
 CAPTION_RE = re.compile(
-    r"(Supplementary|Supp\.|Extended\s+Data|SI)?\s*\bFig(?:ure)?\.?\s*(\d{1,2})\s*\|",
+    r"(Supplementary|Supp\.|Extended\s+Data|SI)?\s*\bFig(?:ure)?\.?\s*(\d{1,2})\s*[|｜∣]",
     re.I)
 REFERENCE_RE = re.compile(
     r"(Supplementary|Supp\.|Extended\s+Data|SI)?\s*\bFig(?:ure)?s?\.?\s*(\d{1,2})",
@@ -67,7 +67,7 @@ REFERENCE_RE = re.compile(
 # mid-sentence "see Fig. 2" cannot pose as a caption.
 CAPTION_START_RE = re.compile(
     r"^\**\s*(?:Supplementary\s+|Extended\s+Data\s+)?"
-    r"Fig(?:ure)?\.?\s*(\d{1,2})\s*[.|:｜]", re.I)
+    r"Fig(?:ure)?\.?\s*(\d{1,2})(?:\s*[.|:｜∣]|\s+(?=(?-i:[A-Z(])))", re.I)
 # Panel groups as Elsevier and IEEE write them: "(a)", "(a, b)", "(a-d)", and
 # with sub-indices "(a1-a2)".
 PANEL_PAREN_RE = re.compile(
@@ -667,17 +667,16 @@ def main():
     if ocr_used:
         print(f"OCR         : {ocr_backend} (lang={args.ocr_lang})")
     print(f"text        : {text_path}")
-    print(f"figures     : {len(rendered)} rendered -> {fig_dir}")
+    print(f"figure pages: {len(rendered)} rendered -> {fig_dir}")
     for r in rendered:
         print(f"  p{r['page']:>3}  {r['file']:<18} {r['size']:>10} {r['kb']:>5}KB  "
               f"({'; '.join(r['why']) or 'forced'})")
     print(f"referenced  : Fig {sorted(counted) or 'none found'}")
 
     if not consistent:
-        print(f"\nWARNING: text references {expected} figures but only "
-              f"{len(rendered)} were rendered.")
-        print("Do NOT translate yet. Open manifest.json, find the missing")
-        print("figures, and re-run with --pages to force-render them.")
+        print(f"\nWARNING: expected {expected} figures on {len(rendered)} rendered pages.")
+        print("Check each figure against its caption before translating. Multiple figures")
+        print("can share a page. Use --pages only for pages that are actually missing.")
         return 3
 
     print("\nOK: figure count consistent with text references.")

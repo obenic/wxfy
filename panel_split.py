@@ -946,6 +946,7 @@ def main():
     ap.add_argument("image", help="rendered figure image (png/jpg/tif)")
     ap.add_argument("-o", "--out-dir", default="panels")
     ap.add_argument("--stem", help="filename prefix (default: image stem)")
+    ap.add_argument("--decision", help="batch panel choice JSON; split only on explicit verify")
     ap.add_argument("--layout", type=parse_layout,
                     help="panels per row, e.g. 4,3,4,3,1 - the reliable path. "
                          "Look at the figure and count; auto-detection cannot "
@@ -966,6 +967,19 @@ def main():
                          "missing. extract_paper.py fills this in from the "
                          "PDF text layer automatically")
     args = ap.parse_args()
+
+    if args.decision:
+        from pathlib import Path
+        from panel_choice import decide
+        try:
+            decision = decide(Path(args.decision), "status")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            ap.error(str(exc))
+        if decision["choice"] == "pending":
+            ap.error("panel choice still pending; wait for an answer or timeout")
+        if decision["choice"] == "whole":
+            print(f"SKIP: retain whole figure ({decision['reason']})")
+            return 0
 
     if not os.path.isfile(args.image):
         print(f"ERROR: no such file: {args.image}", file=sys.stderr)
